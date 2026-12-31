@@ -17,11 +17,7 @@ load_dotenv()
 app = FastAPI(title="AgriSense API", version="1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://agrisense-six-delta.vercel.app",
-        "http://localhost:5173",
-        "http://localhost:5174",
-    ],
+    allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
