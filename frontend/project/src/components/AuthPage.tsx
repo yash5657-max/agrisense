@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 interface Props {
   onLogin: (username: string) => void;
@@ -31,24 +32,59 @@ export function AuthPage({ onLogin }: Props) {
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  function handleEmailSubmit(e: React.FormEvent) {
+  async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+
     if (!email.trim() || !password.trim()) {
-      setError('Please enter both email/username and password.');
+      setError('Please enter both email and password.');
       return;
     }
-    if (mode === 'signup') {
-      const displayName = name.trim() || email.split('@')[0];
-      localStorage.setItem(
-        `agrisense-acct-${email.toLowerCase()}`,
-        JSON.stringify({ name: displayName, password })
-      );
-      onLogin(displayName);
+    if (mode === 'signup' && password.length < 6) {
+      setError('Password must be at least 6 characters.');
       return;
     }
-    onLogin(email.includes('@') ? email.split('@')[0] : email.trim());
+
+    setLoading(true);
+    try {
+      if (mode === 'signup') {
+        const displayName = name.trim() || email.split('@')[0];
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: { full_name: displayName },
+          },
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          return;
+        }
+        onLogin(data.user?.user_metadata?.full_name || data.user?.email || displayName);
+      } else {
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+
+        if (signInError) {
+          setError(signInError.message);
+          return;
+        }
+        onLogin(
+          data.user?.user_metadata?.full_name ||
+            data.user?.email ||
+            email.split('@')[0]
+        );
+      }
+    } catch {
+      setError('Something went wrong. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   function handleSendOtp() {
@@ -74,10 +110,25 @@ export function AuthPage({ onLogin }: Props) {
     onLogin(`Farmer (+91 ${phone.slice(-4)})`);
   }
 
-  function handleGoogleAuth() {
-    onLogin('Google User');
+  async function handleGoogleAuth() {
+    setError('');
+    setLoading(true);
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (oauthError) {
+        setError(oauthError.message);
+        setLoading(false);
+      }
+    } catch {
+      setError('Could not start Google sign-in. Please try again.');
+      setLoading(false);
+    }
   }
-
   return (
     <div
       className="min-h-screen flex items-center justify-center p-4 md:p-8 relative overflow-hidden"
@@ -410,8 +461,8 @@ export function AuthPage({ onLogin }: Props) {
                   style={{ left: '0.85rem' }}
                 />
                 <input
-                  type="text"
-                  placeholder="Email or Username"
+                  type="email"
+                  placeholder="Email address"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   style={{ paddingLeft: '2.5rem' }}
@@ -436,13 +487,18 @@ export function AuthPage({ onLogin }: Props) {
 
               <button
                 type="submit"
-                className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{
                   background: 'linear-gradient(120deg, #047857, #10b981)',
                   color: '#ffffff',
                 }}
               >
-                {mode === 'login' ? 'Sign In' : 'Create Account'}
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Sign In'
+                  : 'Create Account'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -494,7 +550,7 @@ export function AuthPage({ onLogin }: Props) {
           )}
 
           <p className="mt-6 text-center text-xs text-gray-400">
-            Demo authentication for local preview · Stored in browser
+            Email login powered by Supabase Auth
           </p>
         </div>
       </div>

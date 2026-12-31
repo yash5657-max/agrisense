@@ -5,6 +5,7 @@ import { getLiveWeather } from '@/lib/weather';
 import { rankCrops, remotePredict, type CropResult, type SoilClimate } from '@/lib/cropEngine';
 import { ResultsPanel, paramLabelKey } from '@/components/ResultsPanel';
 import { useHistory } from '@/lib/useHistory';
+import { supabase } from '@/lib/supabase';
 import type { Toast } from '@/components/Toast';
 
 interface SliderSpec {
@@ -88,7 +89,37 @@ export function Advisor({ onToast }: { onToast: (t: Toast) => void }) {
     setResults(out);
     setSelectedId(out[0].id);
     setScanning(false);
+
+    // Save to local history
     history.add(cityLabel, input, out[0].id, out[0].score);
+
+    // Also save to Supabase predictions table if logged in
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        const { error } = await supabase.from('predictions').insert({
+          user_id: user.id,
+          n: input.N,
+          p: input.P,
+          k: input.K,
+          temperature: input.temperature,
+          humidity: input.humidity,
+          ph: input.ph,
+          rainfall: input.rainfall,
+          recommended_crop: out[0].id,
+          confidence: out[0].score,
+          top_3: out.slice(0, 3).map((c) => ({ crop: c.id, confidence: c.score })),
+        });
+        if (error) {
+          console.error('Supabase insert error:', error.message);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to save prediction to Supabase:', err);
+    }
   }
 
   return (
