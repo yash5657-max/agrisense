@@ -14,15 +14,18 @@ from google.genai import types
 load_dotenv()
 
 app = FastAPI(title="AgriSense API", version="1.0")
-
-# Allow Vite dev server (localhost:5173 / 5174) and deployed frontend to call this API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        "https://agrisense-six-delta.vercel.app",
+        "http://localhost:5173",
+        "http://localhost:5174",
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+   
 
 # 1. Load trained Random Forest model
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "crop_model.pkl")
