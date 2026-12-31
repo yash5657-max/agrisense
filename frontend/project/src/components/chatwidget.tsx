@@ -18,7 +18,7 @@ interface Msg {
   text: string;
 }
 
-const API_URL = 'http://localhost:8000/chat';
+const API_URL = 'https://agrisense-api-w0vs.onrender.com/chat';
 
 const SPEECH_LANG: Record<string, string> = {
   en: 'en-IN',

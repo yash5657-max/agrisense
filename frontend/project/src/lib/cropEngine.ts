@@ -617,8 +617,8 @@ export function localPredict(input: SoilClimate): { source: 'local' | 'api'; res
 export async function remotePredict(input: SoilClimate): Promise<CropResult[] | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch('http://127.0.0.1:8000/predict', {
+    const timer = setTimeout(() => controller.abort(), 30000);
+    const res = await fetch('https://agrisense-api-w0vs.onrender.com/predict', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
