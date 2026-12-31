@@ -1,11 +1,9 @@
-(
-echo fastapi
-echo uvicorn
-echo numpy
-echo pandas
-echo scikit-learn
-echo joblib
-echo python-dotenv
-echo google-genai
-echo pydantic
-) > requirements.txt
+fastapi
+uvicorn
+numpy
+pandas
+scikit-learn
+joblib
+python-dotenv
+google-genai
+pydantic
