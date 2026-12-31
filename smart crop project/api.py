@@ -1,6 +1,7 @@
 import os
 import pickle
 import joblib
+import requests
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from google import genai
 from google.genai import types
 
-# Load GEMINI_API_KEY from .env file automatically
+# Load GEMINI_API_KEY and DATA_GOV_API_KEY from .env file automatically
 load_dotenv()
 
 app = FastAPI(title="AgriSense API", version="1.0")
@@ -25,7 +26,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-   
 
 # 1. Load trained Random Forest model
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "crop_model.pkl")
@@ -150,3 +150,85 @@ def chat_with_gemini(req: ChatRequest):
     except Exception as e:
         print("GEMINI ERROR:", repr(e))
         raise HTTPException(status_code=500, detail=f"Gemini error: {str(e)}")
+
+AGMARKNET_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"
+
+# Fallback reference prices (₹ per quintal) in case data.gov.in is slow or unreachable
+FALLBACK_PRICES = {
+    "rice": 2200,
+    "maize": 2090,
+    "cotton": 7100,
+    "pomegranate": 7000,
+    "chickpea": 5450,
+    "banana": 1500,
+    "mango": 4500,
+    "grapes": 5000,
+    "watermelon": 1200,
+    "muskmelon": 1500,
+    "apple": 6500,
+    "orange": 3000,
+    "papaya": 1800,
+    "coconut": 3500,
+    "jute": 5100,
+    "coffee": 8000,
+}
+
+@app.get("/prices")
+def get_mandi_prices(crop: str, state: str = "Maharashtra", limit: int = 5):
+    api_key = os.getenv("DATA_GOV_API_KEY")
+    crop_clean = crop.strip().lower()
+
+    if api_key:
+        try:
+            url = f"https://api.data.gov.in/resource/{AGMARKNET_RESOURCE_ID}"
+            params = {
+                "api-key": api_key,
+                "format": "json",
+                "limit": limit,
+                "filters[commodity]": crop.strip().title(),
+            }
+            if state:
+                params["filters[state]"] = state.strip().title()
+
+            resp = requests.get(url, params=params, timeout=10)
+            if resp.status_code == 200:
+                records = resp.json().get("records", [])
+                if records:
+                    return {
+                        "source": "agmarknet",
+                        "crop": crop.strip().title(),
+                        "state": state.strip().title(),
+                        "records": [
+                            {
+                                "market": r.get("market"),
+                                "district": r.get("district"),
+                                "variety": r.get("variety"),
+                                "min_price": r.get("min_price"),
+                                "max_price": r.get("max_price"),
+                                "modal_price": r.get("modal_price"),
+                                "arrival_date": r.get("arrival_date"),
+                            }
+                            for r in records
+                        ],
+                    }
+        except Exception as e:
+            print("AGMARKNET ERROR:", repr(e))
+
+    # Clean fallback so the Market tab never breaks during a demo
+    fallback_val = FALLBACK_PRICES.get(crop_clean, 2500)
+    return {
+        "source": "fallback",
+        "crop": crop.strip().title(),
+        "state": state.strip().title(),
+        "records": [
+            {
+                "market": "Reference Mandi Average",
+                "district": state.strip().title(),
+                "variety": "Standard",
+                "min_price": int(fallback_val * 0.9),
+                "max_price": int(fallback_val * 1.1),
+                "modal_price": fallback_val,
+                "arrival_date": "Reference",
+            }
+        ],
+    }
