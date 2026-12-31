@@ -1,0 +1,6 @@
+(
+echo .env
+echo __pycache__/
+echo node_modules/
+echo dist/
+) > .gitignore
