@@ -190,7 +190,7 @@ def get_mandi_prices(crop: str, state: str = "Maharashtra", limit: int = 5):
             if state:
                 params["filters[state]"] = state.strip().title()
 
-            resp = requests.get(url, params=params, timeout=10)
+            resp = requests.get(url, params=params, timeout=25)
             if resp.status_code == 200:
                 records = resp.json().get("records", [])
                 if records:
