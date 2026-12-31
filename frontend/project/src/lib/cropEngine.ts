@@ -657,9 +657,8 @@ export async function remotePredict(input: SoilClimate): Promise<CropResult[] | 
         }
       }
 
-      if (apiResults.length > 0) {
-        const remaining = localRanked.filter((r) => !usedIds.has(r.id));
-        return [...apiResults, ...remaining];
+     if (apiResults.length > 0) {
+        return apiResults;
       }
     }
 
