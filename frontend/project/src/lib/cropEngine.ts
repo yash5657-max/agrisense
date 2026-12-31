@@ -634,13 +634,46 @@ export async function remotePredict(input: SoilClimate): Promise<CropResult[] | 
     });
     clearTimeout(timer);
     if (!res.ok) return null;
+
     const data = await res.json();
+    const localRanked = rankCrops(input);
+
+    // Use FastAPI's top_3 probabilities directly if available
+    if (Array.isArray(data?.top_3) && data.top_3.length > 0) {
+      const apiResults: CropResult[] = [];
+      const usedIds = new Set<string>();
+
+      for (const item of data.top_3) {
+        const cropName = String(item?.crop ?? '');
+        const match = localRanked.find(
+          (r) => r.id.toLowerCase() === cropName.toLowerCase()
+        );
+        if (match) {
+          apiResults.push({
+            ...match,
+            score: Math.round(Number(item.confidence ?? 0)),
+          });
+          usedIds.add(match.id);
+        }
+      }
+
+      if (apiResults.length > 0) {
+        const remaining = localRanked.filter((r) => !usedIds.has(r.id));
+        return [...apiResults, ...remaining];
+      }
+    }
+
+    // Fallback if only recommended_crop is returned
     const topId = String(data?.recommended_crop ?? data?.crop ?? data?.prediction ?? '');
     if (!topId) return null;
-    const rest = rankCrops(input);
-    const top = rest.find((r) => r.id.toLowerCase() === topId.toLowerCase());
+    const top = localRanked.find((r) => r.id.toLowerCase() === topId.toLowerCase());
     if (!top) return null;
-    return [{ ...top, score: top.score }, ...rest.filter((r) => r.id !== top.id)];
+    const topScore =
+      data?.confidence != null ? Math.round(Number(data.confidence)) : top.score;
+    return [
+      { ...top, score: topScore },
+      ...localRanked.filter((r) => r.id !== top.id),
+    ];
   } catch {
     return null;
   }
